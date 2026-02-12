@@ -1,0 +1,27 @@
+{
+  "name": "web3-trading-bot",
+  "version": "1.0.0",
+  "description": "自动化交易系统 - 集成 Polymarket 预测市场 + MBC-20 代币交易",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "trade": "node trading-engine.js",
+    "predict": "node prediction-engine.js",
+    "analyze": "node market-analyzer.js",
+    "test": "node test-strategy.js",
+    "dashboard": "node dashboard.js"
+  },
+  "dependencies": {
+    "ethers": "^6.9.0",
+    "axios": "^1.6.0",
+    "dotenv": "^16.3.1",
+    "node-cron": "^3.0.3",
+    "ws": "^8.14.2",
+    "talib": "^1.1.5",
+    "technicalindicators": "^3.1.0",
+    "moment": "^2.29.4"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
