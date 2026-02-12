@@ -22,14 +22,17 @@ const moment = require('moment');
 // 配置
 const TRADING_CONFIG = {
   polymarket: {
-    walletAddress: process.env.POLYMARKET_WALLET || '',
+    walletAddress: process.env.POLYMARKET_WALLET || '0xC1900E18FF7f9655a1b1A75b5B28d5B92FA9839d',
     privateKey: process.env.POLYMARKET_PRIVATE_KEY || '',
   },
   base: {
-    walletAddress: process.env.BASE_WALLET || '',
+    walletAddress: process.env.BASE_WALLET || '0x7854C27577d6d6A1b487db32e0e10E87E9f52183',
     privateKey: process.env.BASE_PRIVATE_KEY || '',
   },
 };
+
+const TRADING_MODE = process.env.TRADING_MODE || 'paper';
+const INITIAL_CAPITAL = parseFloat(process.env.INITIAL_CAPITAL) || 1000;
 
 // 主系统
 class AutoTradingSystem {
@@ -44,6 +47,8 @@ class AutoTradingSystem {
       losingTrades: 0,
       totalProfit: 0,
       currentWinRate: 0,
+      initialCapital: INITIAL_CAPITAL,
+      mode: TRADING_MODE,
     };
   }
   
@@ -52,15 +57,28 @@ class AutoTradingSystem {
     console.log('='.repeat(60));
     console.log('🚀 Web3 自动化交易系统 v1.0');
     console.log('='.repeat(60));
+    console.log(`📊 交易模式: ${TRADING_MODE === 'paper' ? '🔹 模拟交易' : '🔴 实盘交易'}`);
+    console.log(`💰 初始资金: ${INITIAL_CAPITAL} USD`);
+    console.log(`🎯 目标胜率: ${(parseFloat(process.env.TARGET_WIN_RATE) || 0.80) * 100}%`);
+    console.log('='.repeat(60));
     
-    // 初始化交易引擎
-    this.tradingEngine.initialize(TRADING_CONFIG.polymarket);
+    // 仅在实盘模式下初始化钱包
+    if (TRADING_MODE === 'live' && TRADING_CONFIG.polymarket.privateKey) {
+      this.tradingEngine.initialize(TRADING_CONFIG.polymarket, INITIAL_CAPITAL);
+      console.log(`📍 实盘钱包: ${this.tradingEngine.executor?.address || '已连接'}`);
+    } else {
+      // 模拟模式：设置虚拟钱包
+      this.tradingEngine.initialize({
+        walletAddress: TRADING_CONFIG.polymarket.walletAddress,
+        privateKey: null, // 模拟模式不需要私钥
+      }, INITIAL_CAPITAL);
+      console.log(`📍 模拟钱包: ${TRADING_CONFIG.polymarket.walletAddress}`);
+    }
     
     // 初始化预测引擎
     this.predictionEngine.hodlaiEnabled = !!process.env.HODLAI_API_KEY;
     
     console.log('✅ 系统初始化完成');
-    console.log(`📍 交易钱包: ${this.tradingEngine.executor?.address || '未配置'}`);
     console.log(`🔮 AI 分析: ${this.predictionEngine.hodlaiEnabled ? '已启用' : '未配置 (使用基础分析)'}`);
     console.log('='.repeat(60));
   }
@@ -196,6 +214,21 @@ class AutoTradingSystem {
     return false;
   }
   
+  // 检查胜率并通知
+  checkWinRate() {
+    const stats = this.tradingEngine.positionManager.getStats();
+    const targetWinRate = parseFloat(process.env.TARGET_WIN_RATE) || 0.80;
+    
+    if (stats.totalTrades >= 10 && stats.winRate >= targetWinRate) {
+      console.log('\n' + '🎉'.repeat(30));
+      console.log(`🎯 目标达成！胜率: ${(stats.winRate * 100).toFixed(2)}% (目标: ${targetWinRate * 100}%)`);
+      console.log('📢 通知用户：胜率已达到目标！');
+      console.log('🎉'.repeat(30));
+      return true;
+    }
+    return false;
+  }
+  
   // 打印每小时统计
   printHourlyStats() {
     const stats = this.tradingEngine.positionManager.getStats();
@@ -204,11 +237,18 @@ class AutoTradingSystem {
     console.log('\n' + '='.repeat(50));
     console.log('📊 每小时统计报告');
     console.log('='.repeat(50));
-    console.log(`运行时长: ${uptime.toFixed(1)} 小时`);
-    console.log(`总交易数: ${this.stats.totalTrades}`);
-    console.log(`当前胜率: ${(this.stats.currentWinRate * 100).toFixed(2)}%`);
-    console.log(`持仓数量: ${this.tradingEngine.positionManager.positions.size}`);
+    console.log(`📊 模式: 🔹 模拟交易`);
+    console.log(`💰 初始资金: ${this.stats.initialCapital} USD`);
+    console.log(`⏰ 运行时长: ${uptime.toFixed(1)} 小时`);
+    console.log(`📈 总交易数: ${this.stats.totalTrades}`);
+    console.log(`🎯 当前胜率: ${(stats.winRate * 100).toFixed(2)}%`);
+    console.log(`📍 持仓数量: ${this.tradingEngine.positionManager.positions.size}`);
+    console.log(`💵 当前资金: ${(this.stats.initialCapital * (1 + stats.totalPnL)).toFixed(2)} USD`);
+    console.log(`📈 总盈亏: ${(stats.totalPnL * 100).toFixed(2)}%`);
     console.log('='.repeat(50));
+    
+    // 检查是否达到目标胜率
+    this.checkWinRate();
   }
   
   // 每日复盘
@@ -235,7 +275,12 @@ class AutoTradingSystem {
     // 更新胜率
     if (tradingStats.totalTrades > 0) {
       this.stats.currentWinRate = tradingStats.winRate;
+      this.stats.totalTrades = tradingStats.totalTrades;
+      this.stats.totalProfit = tradingStats.totalPnL;
     }
+    
+    // 检查是否达到目标胜率
+    this.checkWinRate();
     
     console.log('\n' + '='.repeat(60));
   }

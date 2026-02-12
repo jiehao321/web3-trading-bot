@@ -37,10 +37,15 @@ const STRATEGY = {
 
 // 持仓管理
 class PositionManager {
-  constructor() {
+  constructor(initialCapital = 1000) {
     this.positions = new Map();
-    this.totalCapital = 0;
+    this.totalCapital = initialCapital;
     this.completedTrades = [];
+  }
+  
+  // 设置总资金
+  setCapital(amount) {
+    this.totalCapital = amount;
   }
   
   // 计算单笔仓位
@@ -180,30 +185,62 @@ class PositionManager {
 // 交易执行器
 class TradingExecutor {
   constructor(walletConfig) {
-    this.provider = new ethers.JsonRpcProvider(walletConfig.rpcUrl);
-    this.wallet = new ethers.Wallet(walletConfig.privateKey, this.provider);
-    this.address = this.wallet.address;
+    this.isPaperMode = !walletConfig.privateKey;
+    this.address = walletConfig.walletAddress || 'PAPER_WALLET';
+    
+    if (!this.isPaperMode) {
+      this.provider = new ethers.JsonRpcProvider(walletConfig.rpcUrl);
+      this.wallet = new ethers.Wallet(walletConfig.privateKey, this.provider);
+      this.address = this.wallet.address;
+    }
+    
+    console.log(`📍 钱包模式: ${this.isPaperMode ? '🔹 模拟' : '🔴 实盘'}`);
   }
   
   // 执行买入
   async buy(tokenAddress, amountIn, slippage = 0.01) {
+    if (this.isPaperMode) {
+      return { 
+        status: 'paper', 
+        type: 'BUY', 
+        token: tokenAddress, 
+        amount: amountIn,
+        price: amountIn, // 模拟价格
+        timestamp: new Date().toISOString() 
+      };
+    }
     console.log(`🛒 买入: ${tokenAddress} (金额: ${amountIn})`);
-    // 这里实现具体的合约调用
     return { status: 'pending', txHash: null };
   }
   
   // 执行卖出
   async sell(tokenAddress, amountOut, slippage = 0.01) {
+    if (this.isPaperMode) {
+      return { 
+        status: 'paper', 
+        type: 'SELL', 
+        token: tokenAddress, 
+        amount: amountOut,
+        price: amountOut, // 模拟价格
+        timestamp: new Date().toISOString() 
+      };
+    }
     console.log(`📤 卖出: ${tokenAddress} (金额: ${amountOut})`);
     return { status: 'pending', txHash: null };
   }
   
   // 获取余额
   async getBalance(tokenAddress) {
+    if (this.isPaperMode) {
+      return { 
+        ETH: 1.0, 
+        USDC: 1000,
+        paperMode: true 
+      };
+    }
     if (tokenAddress === 'ETH') {
       return await this.provider.getBalance(this.address);
     }
-    // ERC20 balanceOf 调用
     return ethers.ZeroAddress;
   }
 }
@@ -217,10 +254,12 @@ class TradingEngine {
   }
   
   // 初始化
-  initialize(walletConfig) {
+  initialize(walletConfig, initialCapital = 1000) {
+    this.positionManager = new PositionManager(initialCapital);
     this.executor = new TradingExecutor(walletConfig);
     console.log(`🚀 交易引擎初始化完成`);
     console.log(`📍 钱包地址: ${this.executor.address}`);
+    console.log(`💰 初始资金: ${initialCapital} USD`);
   }
   
   // 启动引擎
